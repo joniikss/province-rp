@@ -3,3 +3,5 @@ build/
 *.import
 Payload/
 *.ipa
+icon.png
+icons/
