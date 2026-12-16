@@ -21,10 +21,13 @@ var minimap: Control
 var menu_btn: Button
 var buttons := {}
 var btn_labels := {}
-var dialog: PanelContainer
+var dialog: Control
 var dialog_open := false
 var start_screen: Control
 var chat_lines := []
+var chat_btn: Button
+var chat_edit: LineEdit
+var typing := false
 
 func _ready() -> void:
 	root = Control.new()
@@ -80,6 +83,20 @@ func _ready() -> void:
 	menu_btn.add_theme_font_size_override("font_size", 22)
 	menu_btn.pressed.connect(func(): main.open_menu())
 	root.add_child(menu_btn)
+
+	chat_btn = Button.new()
+	chat_btn.text = "  ЧАТ  "
+	chat_btn.focus_mode = Control.FOCUS_NONE
+	chat_btn.add_theme_font_size_override("font_size", 22)
+	chat_btn.pressed.connect(open_chat)
+	root.add_child(chat_btn)
+	chat_edit = LineEdit.new()
+	chat_edit.placeholder_text = "Сообщение или /команда (/help)"
+	chat_edit.size = Vector2(560, 48)
+	chat_edit.visible = false
+	chat_edit.max_length = 100
+	chat_edit.text_submitted.connect(_on_chat_submit)
+	root.add_child(chat_edit)
 
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -158,6 +175,8 @@ func _layout() -> void:
 	notify_lbl.position = Vector2(vs.x / 2 - 400, vs.y * 0.3)
 	notify_lbl.size = Vector2(800, 60)
 	menu_btn.position = Vector2(vs.x - m - 450, 12)
+	chat_btn.position = Vector2(vs.x - m - 450, 60)
+	chat_edit.position = Vector2(60, 228)
 	if dialog:
 		_center_dialog()
 
@@ -166,7 +185,9 @@ func point_on_button(p: Vector2) -> bool:
 		var b: TouchScreenButton = buttons[k]
 		if b.visible and Rect2(b.position, Vector2(116, 116)).has_point(p):
 			return true
-	if menu_btn.get_global_rect().has_point(p):
+	if menu_btn.get_global_rect().has_point(p) or chat_btn.get_global_rect().has_point(p):
+		return true
+	if chat_edit.visible and chat_edit.get_global_rect().has_point(p):
 		return true
 	return false
 
@@ -199,6 +220,7 @@ func update_stats(money: int, hp: float, food: float, minutes: float, car, job_t
 		speed_lbl.text = ""
 		btn_labels["enter"].text = "СЕСТЬ"
 		btn_labels["jump"].text = "ПРЫЖОК"
+	chat_btn.visible = not dialog_open
 	buttons["run"].visible = car == null and not dialog_open
 	for k in ["enter", "jump", "action"]:
 		buttons[k].visible = not dialog_open
@@ -215,6 +237,95 @@ static func _fmt(n: int) -> String:
 		out = " " + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return ("-" if n < 0 else "") + s + out
+
+# ------------- chat input -------------
+func open_chat() -> void:
+	if dialog_open or not main.started:
+		return
+	typing = true
+	chat_edit.visible = true
+	chat_edit.text = ""
+	chat_edit.grab_focus()
+	chat_edit.edit()
+
+func close_chat() -> void:
+	typing = false
+	chat_edit.visible = false
+	chat_edit.release_focus()
+
+func _on_chat_submit(t: String) -> void:
+	close_chat()
+	if t.strip_edges() != "":
+		main.on_chat(t.strip_edges())
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_T and not typing:
+			open_chat.call_deferred()
+		elif e.keycode == KEY_ESCAPE and typing:
+			close_chat()
+
+# ------------- big map (admin teleport) -------------
+func show_map(title: String, cb: Callable) -> void:
+	close_dialog()
+	dialog_open = true
+	joystick.visible = false
+	var vs := get_viewport().get_visible_rect().size
+	var panel := ColorRect.new()
+	panel.color = Color(0, 0, 0, 0.8)
+	panel.position = Vector2.ZERO
+	panel.size = vs
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(panel)
+	dialog = panel
+	var side: float = min(vs.y - 110.0, vs.x - 300.0)
+	var m := MiniMap.new()
+	m.main = main
+	m.size = Vector2(side, side)
+	m.position = Vector2((vs.x - side) / 2.0, 70)
+	m.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_child(m)
+	m.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			var w: Vector3 = m.map_to_world(ev.position)
+			close_dialog()
+			cb.call(w))
+	var l := Label.new()
+	l.text = title
+	l.add_theme_font_size_override("font_size", 26)
+	l.add_theme_color_override("font_color", Color(1, 0.8, 0.2))
+	l.position = Vector2((vs.x - side) / 2.0, 22)
+	panel.add_child(l)
+	var close := Button.new()
+	close.text = "Закрыть"
+	close.custom_minimum_size = Vector2(160, 52)
+	close.position = Vector2(vs.x - 260, 20)
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(close_dialog)
+	panel.add_child(close)
+
+func show_input(title: String, placeholder: String, cb: Callable) -> void:
+	show_dialog(title, [], func(_i): pass, "Отмена")
+	var vb: VBoxContainer = dialog.get_child(0)
+	var e := LineEdit.new()
+	e.placeholder_text = placeholder
+	e.custom_minimum_size = Vector2(560, 52)
+	vb.add_child(e)
+	vb.move_child(e, 1)
+	var ok := Button.new()
+	ok.text = "OK"
+	ok.custom_minimum_size = Vector2(0, 52)
+	ok.focus_mode = Control.FOCUS_NONE
+	ok.pressed.connect(func():
+		var t := e.text
+		close_dialog()
+		cb.call(t))
+	vb.add_child(ok)
+	vb.move_child(ok, 2)
+	e.text_submitted.connect(func(t):
+		close_dialog()
+		cb.call(t))
+	_center_dialog.call_deferred()
 
 # ------------- SAMP-style dialog -------------
 func show_dialog(title: String, items: Array, cb: Callable, close_text: String = "Закрыть") -> void:

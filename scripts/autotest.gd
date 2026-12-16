@@ -24,6 +24,9 @@ func _ready() -> void:
 	run()
 
 func run() -> void:
+	if "--shots" in OS.get_cmdline_user_args():
+		await quick_shots()
+		return
 	await wait(1.0)
 	await shot("01_start")
 	main.hud.start_screen.queue_free()
@@ -166,6 +169,64 @@ func run() -> void:
 	print("traffic inside=%d moving=%d total=%d" % [inside, moving, main.cars.size()])
 	ok(inside == main.cars.size() - main.my_cars.size(), "трафик в пределах города")
 
+	# admin
+	main.money = 1000
+	main.on_chat("/money 5000")
+	ok(main.money == 1000, "без админки /money не работает")
+	main.on_chat("/alogin wrong")
+	ok(not main.is_admin, "неверный пароль не пускает")
+	main.on_chat("/alogin " + main.ADMIN_PASSWORD)
+	ok(main.is_admin, "вход в админку")
+	main.on_chat("/money 250000")
+	ok(main.money == 251000, "/money выдаёт деньги")
+	main._on_admin(2)
+	ok(main.money == 1251000, "кнопка +1 000 000")
+	main.on_chat("/tp автосалон")
+	await wait(0.3)
+	ok(main.player.global_position.distance_to(main.places["dealer"]["pos"]) < 4.0, "/tp к месту")
+	main.teleport(main.block_center(0, 0))  # inside a building -> snapped to road
+	await wait(0.3)
+	ok(main._spot_free(main.player.global_position), "телепорт в здание переносит на дорогу")
+	main.teleport(main.node_pos(Vector2i(3, 3)) + Vector3(5, 0, 1))
+	await wait(0.3)
+	ok(main.player.global_position.distance_to(main.node_pos(Vector2i(3, 3)) + Vector3(5, 0.15, 1)) < 1.0, "телепорт по карте")
+	var nc: int = main.my_cars.size()
+	main.on_chat("/veh biznes")
+	ok(main.my_cars.size() == nc + 1, "/veh создаёт машину")
+	main.on_chat("/god")
+	main.hunger = 1.0
+	await wait(0.2)
+	ok(main.hunger > 99.0, "режим бога")
+	main.on_chat("/god")
+	main.admin_panel()
+	await wait(0.3)
+	await shot("11_admin")
+	main.hud.close_dialog()
+	main.hud.show_map("Нажмите на карту, чтобы телепортироваться", main.teleport)
+	await wait(0.3)
+	await shot("12_map")
+	main.hud.close_dialog()
+
+	# close-up of people & cars
+	main.set_hour(13)
+	main.player.global_position = main.spawn_point
+	main.player.model.rotation.y = 0.0
+	main.cam.yaw = PI
+	main.cam.pitch = -0.12
+	await wait(0.8)
+	await shot("13_player_face")
+	main.player.global_position = main.dealer_center + Vector3(-9, 0.2, 7)
+	main.cam.yaw = PI * 0.9
+	main.cam.pitch = -0.25
+	await wait(1.0)
+	await shot("14_cars")
+	# street view with peds
+	main.player.global_position = main.block_center(3, 2) + Vector3(-20, 0.2, 26)
+	main.cam.yaw = PI / 2
+	main.cam.pitch = -0.15
+	await wait(1.5)
+	await shot("15_street")
+
 	# views
 	main.player.global_position = main.block_center(2, 3) + Vector3(0, 0.2, 30)
 	main.cam.yaw = PI
@@ -187,4 +248,31 @@ func run() -> void:
 	await shot("10_help")
 	print("FPS: ", Engine.get_frames_per_second())
 	print("RESULT: %d failed %s" % [fails.size(), str(fails)])
+	get_tree().quit()
+
+
+func quick_shots() -> void:
+	await wait(0.5)
+	main.hud.start_screen.queue_free()
+	main.hud.start_screen = null
+	main._on_start("Ivan_Petrov")
+	var hour := int(OS.get_environment("HOUR")) if OS.get_environment("HOUR") != "" else 23
+	main.set_hour(hour)
+	main.player.global_position = main.block_center(3, 2) + Vector3(-20, 0.2, 26)
+	main.cam.yaw = PI / 2
+	main.cam.pitch = -0.15
+	await wait(1.5)
+	await shot("q_street_%d" % hour)
+	main.player.global_position = main.spawn_point
+	main.player.model.rotation.y = 0.0
+	main.cam.yaw = 0.0
+	main.cam.pitch = -0.05
+	main.cam.dist = 2.0
+	main.cam.set_process(false)
+	main.cam.global_position = main.player.global_position + Vector3(0, 1.55, 0)
+	main.cam.rotation = Vector3(-0.05, PI, 0)
+	main.cam.camera.position = Vector3(0, 0, 1.6)
+	await wait(0.6)
+	await shot("q_face_%d" % hour)
+	main.cam.set_process(true)
 	get_tree().quit()

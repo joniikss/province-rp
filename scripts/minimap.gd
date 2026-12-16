@@ -9,6 +9,10 @@ func _to_map(p: Vector3) -> Vector2:
 	var span: float = main.N * main.B + 40.0
 	return Vector2((p.x + main.HALF + 20.0) / span * size.x, (p.z + main.HALF + 20.0) / span * size.y)
 
+func map_to_world(p: Vector2) -> Vector3:
+	var span: float = main.N * main.B + 40.0
+	return Vector3(p.x / size.x * span - main.HALF - 20.0, 0.0, p.y / size.y * span - main.HALF - 20.0)
+
 func _draw() -> void:
 	if main == null:
 		return
@@ -29,6 +33,8 @@ func _draw() -> void:
 		var mp := _to_map(pl["pos"])
 		draw_circle(mp, 6, pl["color"])
 		draw_circle(mp, 6, Color.BLACK, false, 1.5)
+		if size.x > 300 and pl["title"] != "":
+			draw_string(ThemeDB.fallback_font, mp + Vector2(9, 5), pl["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 	if main.checkpoint.visible:
 		var cp := _to_map(main.checkpoint.global_position)
 		draw_circle(cp, 7, Color(1, 0.1, 0.1))
